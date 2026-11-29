@@ -327,6 +327,7 @@ $riskArgs = @(
     "--model", "Qwen/Qwen2.5-0.5B-Instruct",
     "--batch-size", "16", "--prompts-file", "prompts/long_context.jsonl",
     "--slo-target", "5.0", "--budget-ratio", "0.05",
+    "--static-efficient-mhz", "2122",
     "--base-rate", "1.8", "--burst-multiplier", "4",
     "--duration", "120", "--warmup", "10",
     "--capacity-file", "results/attempt_15/capacity.json"
@@ -345,8 +346,31 @@ setting runs first. Keep the other inputs identical within every pair. The
 example uses attempt_15's measured capacity table and workload settings; use
 the same source table for both settings. Compare J/token, overall and burst
 miss rates, rolling budget burn, and clock changes before selecting a setting.
-The 0.35 / 0.30 candidate comes from exploratory simulator screening; it has
-not been validated on the GPU and does not replace the published defaults.
+The 0.35 / 0.30 candidate came from exploratory simulator screening. A
+follow-up **24-run GPU pilot reported by Member 5** compared high thresholds
+0.65 and 0.35 at 1250 ms (seeds 44-46), and 0.65 / 0.45 / 0.35 at 2500 ms
+(seeds 44-49), with the low threshold fixed at 0.30 and alternating pair order.
+The raw pilot CSVs and config JSONs are pending inclusion and independent
+verification, including the exact total-duration/warm-up settings. The
+following numbers are the GPU operator's reported summary.
+
+At 1250 ms, both settings had no SLO misses; 0.35 used about 1% less J/token
+(0.3955 vs 0.3997). At 2500 ms:
+
+| High threshold | Mean J/token | Mean overall miss rate | Runs with overall miss >5% | Mean clock changes |
+|---|---|---|---|---|
+| 0.65 | 0.4108 | 2.45% | 1/6 | 8.2 |
+| 0.45 | 0.4118 | 2.80% | 1/6 | 9.2 |
+| 0.35 | 0.4180 | 0.28% | 0/6 | 12.7 |
+
+Keep **0.65 / 0.30 as the default**. The pilot suggests 0.35 / 0.30 as an
+optional reliability-oriented setting for very stale telemetry: about 1.8%
+more J/token and 55% more clock changes at 2500 ms, with fewer misses in this
+small sample. Zero overall-miss exceedances in six runs does not establish a
+guarantee or rolling-window budget compliance, and one run per seed/setting
+cannot separate trace difficulty from execution noise. These calibration runs
+are separate from the published 315-run benchmark; an age-dependent threshold
+remains future work.
 
 ### 6. Timing Characterisation (Deliverable D3)
 
