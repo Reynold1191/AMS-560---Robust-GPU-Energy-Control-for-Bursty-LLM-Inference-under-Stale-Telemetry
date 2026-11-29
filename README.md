@@ -83,7 +83,9 @@ on the first page of the dashboard (`dashboard/index.html`).
 > On a real RTX 5060 serving an LLM, our age-aware controller cut late
 > requests during traffic bursts by **up to 97 %** and used **6 % less
 > energy** than the reactive baseline, in **35 of 36** paired burst runs
-> across three separate GPU sessions.
+> across three separate GPU sessions. Across burst sizes from 2x to 4x it
+> **never had more late requests than the baseline** (60 paired runs) and kept
+> bursts up to 3x within the SLO budget at every telemetry delay.
 
 <p align="center">
   <img src="docs/img/burst_replay.gif" width="640" alt="Replay of one burst with 2.5 s-old telemetry: naive vs robust">
@@ -142,6 +144,30 @@ signals helps (**v2 without age**: 33.2 %), but the big win comes from
 nearly 6x better than the same controller without age awareness, with half the
 clock changes (7.8 vs 15.4 per run).
 
+### 4. A larger safe zone at every burst size (failure boundary, D8)
+
+<p align="center"><img src="docs/img/d8_failure_map.png" width="760" alt="Late burst requests by burst size and telemetry delay"></p>
+
+We repeated the burst test with bursts of 2x and 3x the normal load (54 more
+GPU runs, same settings and seeds) and mapped where each policy leaves the
+5 % error budget. A blue frame marks a cell within budget.
+
+| Burst size | Naive stays within budget | **Robust** stays within budget | Robust energy vs max clock |
+|---|---|---|---|
+| 2x | every delay (up to 2.3 %) | **every delay (0 %)** | **-26 %** |
+| 3x | up to 1.25 s; **10.9 %** at 2.5 s | **every delay (at most 0.3 %)** | **-21 %** |
+| 4x | none: **13-49 %** | **up to 1.25 s (at most 2.5 %); 5.6 % at 2.5 s** | **-16 %** |
+
+* The baseline's safe zone shrinks quickly with burst size and telemetry age;
+  robust's stays about one burst size larger.
+* In **60 paired runs** across 2x-4x, robust had fewer late burst requests in
+  40, tied in 20 (both zero) and **never had more** (sign test p = 2e-12).
+* Up to 3x, robust matches the max clock's reliability (0-0.3 % vs 0 %) while
+  using **21-26 % less energy**; against naive it saves 5.2 % at 3x and 5.9 % at 4x.
+
+Reproduce: `.\scripts\run_d8_burst.ps1`, then `python src/analyze_burst_size.py`
+(details in [`reports/CONCLUSIONS_attempt_13_15.md`](reports/CONCLUSIONS_attempt_13_15.md)).
+
 ### How we know it is real
 
 * **315 GPU runs** on real hardware: three independent sessions (attempt_13,
@@ -149,6 +175,8 @@ clock changes (7.8 vs 15.4 per run).
   naive and robust always face the *exact same* arrivals.
 * Telemetry delay is injected on **every** controller input (queue, rate,
   P95, error-budget burn, power, clock) at 0 / 0.5 / 1.25 / 2.5 s.
+* **54 more GPU runs** extend the burst test to 2x and 3x bursts with the same
+  seeds and settings, for the failure-boundary map (`results/d8_burst_size/`).
 * Every run completed, with >= 99.5 % clock tracking and 0 unfinished requests.
 * A 20-seed trace-driven simulator agrees in direction, and a simulated fleet
   of 8 GPUs saves **7-14 %** energy on steady and bursty traffic.
@@ -161,9 +189,9 @@ clock changes (7.8 vs 15.4 per run).
 The gains are specific to **bursts**, which is what the controller was built
 for. On steady traffic both controllers perform the same, and on a slow ramp
 with 2.5 s-old telemetry robust spends about 2.7 % more energy because it plans
-for a rise that naive also handles. Results use one burst size (4x); the three
-sessions reuse seeds 41-43. Figures are regenerated with
-`python docs/make_readme_figures.py`.
+for a rise that naive also handles. The three sessions reuse seeds 41-43.
+Figures are regenerated with `python docs/make_readme_figures.py` and, for the
+failure map, `python src/analyze_burst_size.py --plot-multipliers 2 3 4 --fig docs/img/d8_failure_map.png`.
 
 ---
 
@@ -185,9 +213,11 @@ sessions reuse seeds 41-43. Figures are regenerated with
 ```
 ams560_gpu_control/
 |-- README.md
-|-- run_all.ps1                # Wrapper around src/run_demo.py
-|-- setup.ps1                  # One-time environment setup
-|-- run_tests.py               # GPU-free tests, then the stale-delay sweep figure
+|-- scripts/                   # Entry points (run from the repository root)
+|   |-- setup.ps1              # One-time environment setup
+|   |-- run_all.ps1            # Wrapper around src/run_demo.py (full matrix)
+|   |-- run_d8_burst.ps1       # D8: burst-size x delay runs for the failure map
+|   \-- run_tests.py           # GPU-free tests, then the stale-delay sweep figure
 |-- src/                       # All experiment code (run scripts from the repository root)
 |   |-- config.py              # Central experiment configuration
 |   |-- gpu_clock.py           # Clock enumeration & nvidia-smi control
@@ -217,21 +247,24 @@ ams560_gpu_control/
 |   |-- serving_sim.py         # Trace-driven replay of the serving stack
 |   |-- scale_simulator.py     # Simulation grid, 1 and 8 workers (D10)
 |   |-- analyze_results.py     # Post-run analysis and report figures
+|   |-- analyze_burst_size.py  # D8 failure-boundary map (burst size x delay)
 |   |-- make_long_prompts.py   # Builds prompts/long_context.jsonl
 |   \-- experiments/
 |       \-- stale_delay_sweep.py  # Midterm simulation of the stale-delay sweep
-|-- tests/                     # GPU-free tests (python run_tests.py)
+|-- tests/                     # GPU-free tests (python scripts/run_tests.py)
 |-- prompts/
 |   |-- long_context.jsonl     # 30 long-context prompts (main workload)
 |   \-- prompts.jsonl          # Original short prompts
 |-- dashboard/                 # Interactive results dashboard (python dashboard/serve.py)
 |-- docs/                      # README figures, GIFs and the scripts that make them
 |-- reports/
-|   |-- CONCLUSIONS_attempt_13_15.md  # Final conclusions: 3 sessions x 3 seeds, 315 runs
+|   |-- CONCLUSIONS_attempt_13_15.md  # Final conclusions: 315-run matrix + D8 burst-size map
 |   |-- CONCLUSIONS_attempt_13_14.md  # Earlier 6-replicate version (superseded)
 |   |-- CONCLUSIONS_attempt_12.md     # First single-seed GPU run
 |   \-- midterm/               # Midterm and proposal PDFs, figures, generator script
-\-- results/attempt_12..15/    # GPU runs: per-run CSVs, summaries, figures
+\-- results/
+    |-- attempt_12..15/        # GPU runs: per-run CSVs, summaries, figures
+    \-- d8_burst_size/         # burst-size runs + d8_failure_map.csv
 ```
 
 ---
@@ -254,11 +287,12 @@ ams560_gpu_control/
 Run from an **Administrator PowerShell**:
 
 ```powershell
-.\setup.ps1
+.\scripts\setup.ps1
 ```
 
 Checks the GPU, installs Python dependencies, verifies clock locking,
-and runs controller unit tests.
+and runs the GPU-free tests (also available on their own as
+`python scripts/run_tests.py`).
 
 ### 2. End-to-end hardware run (Administrator PowerShell)
 
@@ -272,7 +306,7 @@ python src/run_demo.py              # 3 paired seeds, all blocks (~4.5-5 h)
 Pipeline: GPU timing check -> fixed-clock sweep (every verified clock, sharp
 burst) -> `src/calibrate_slo.py` (SLO = 1.5x worst P95 at the top clock, 5% budget;
 stops if the clock barely changes latency) -> oracle table -> controller
-matrix (run order shuffled per seed) -> simulation -> figures. `.\run_all.ps1`
+matrix (run order shuffled per seed) -> simulation -> figures. `.\scripts\run_all.ps1`
 is a thin wrapper (`-QuickTest`, `-Demo`). Reuse a finished sweep with
 `--sweep-from results\attempt_N`. Run several attempts back to back with
 `python src/run_demo.py --repeat-1seed 1 --repeat-3seed 1 --skip-gpu-check`.
@@ -348,6 +382,29 @@ miss rates, rolling budget burn, and clock changes before selecting a setting.
 The 0.35 / 0.30 candidate comes from exploratory simulator screening; it has
 not been validated on the GPU and does not replace the published defaults.
 
+### Failure boundary over burst size (Deliverable D8)
+
+The full matrix runs every burst at 4x. `scripts/run_d8_burst.ps1` adds the other
+burst sizes with every other setting unchanged (base rate 1.8 req/s, batch 16,
+SLO 5 s / 5 % budget, 120 s runs, attempt_15's capacity table): naive and robust
+at 0 / 0.5 / 1.25 / 2.5 s delay plus a max-clock reference, seeds 41-43, run
+order shuffled within each seed. Finished runs are skipped, so it can be
+restarted after a stop.
+
+```powershell
+.\scripts\run_d8_burst.ps1 -DryRun                 # list the runs
+.\scripts\run_d8_burst.ps1                         # default bursts 2x, 3x, 5x (~3 h, Administrator)
+.\scripts\run_d8_burst.ps1 -Multipliers 3 -Seeds 41   # one slice
+python src/analyze_burst_size.py                   # map, boundary table, energy vs naive
+```
+
+`src/analyze_burst_size.py` pools these runs with the 4x runs of attempt_13-15
+and counts burst-phase late requests the same way as the headline numbers
+(unfinished requests count as late). It writes `d8_failure_map.csv` and
+`fig_d8_failure_map.png` to `results/d8_burst_size/`. At 5x the burst peak
+(9.0 req/s) is above what the top clock can serve (about 8 req/s), so that
+level is kept in the CSV as a stress reference; the README figure draws 2x-4x.
+
 ### 6. Timing Characterisation (Deliverable D3)
 
 ```powershell
@@ -403,7 +460,7 @@ python dashboard/build_replication.py --attempts attempt_13 attempt_14 attempt_1
 
 Headline results with figures: [Results at a Glance](#results-at-a-glance).
 Details: [`reports/CONCLUSIONS_attempt_13_15.md`](reports/CONCLUSIONS_attempt_13_15.md)
-(three 3-seed repeats, 315 runs) and
+(three 3-seed repeats, 315 runs, plus the D8 burst-size map) and
 [`reports/CONCLUSIONS_attempt_12.md`](reports/CONCLUSIONS_attempt_12.md) (first single-seed run).
 
 ---
@@ -516,10 +573,10 @@ top-clock capacity.
 | D2 | Fixed-frequency characterisation | --sweep-clocks flag |
 | D3 | Real timing characterisation | src/measure_timing.py |
 | D4 | Workload suite (steady/ramp/burst) | src/load_generator.py |
-| D5 | Delay injector (0-1000 ms + jitter) | src/delay_buffer.py |
+| D5 | Delay injector (0-2500 ms + jitter) | src/delay_buffer.py, src/observation.py |
 | D6 | Baselines + oracle | src/controllers/ |
 | D7 | Robust controller with acceptance tests | src/controllers/robust_delay_budget.py |
-| D8 | Failure-boundary analysis | src/analyze_results.py Fig 7 |
+| D8 | Failure-boundary analysis (burst size x delay) | scripts/run_d8_burst.ps1, src/analyze_burst_size.py |
 | D9 | Ablation + non-redundancy | --no-age / --no-budget flags |
 | D10 | Scale-out simulation + reproducibility | src/scale_simulator.py |
 

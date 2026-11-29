@@ -235,7 +235,7 @@ def make_config(**overrides) -> ExperimentConfig:
     return ExperimentConfig(**overrides)
 
 
-# Predefined configurations used by run_all.ps1 / run_experiment.py
+# Predefined configurations used by scripts/run_all.ps1 / run_experiment.py
 # Calibrated by check_gpu_timing.py on the RTX 5060 Laptop GPU:
 #   0    fresh telemetry
 #   500  one NVML power/clock refresh (measured 500 ms)

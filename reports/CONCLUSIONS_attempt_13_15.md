@@ -1,7 +1,9 @@
 # Conclusions from attempt_13, attempt_14 and attempt_15 (3-seed GPU repeats)
 
 This note supersedes `CONCLUSIONS_attempt_13_14.md`. It pools all three repeat sessions:
-315 GPU runs and 9 paired replicates per condition.
+315 GPU runs and 9 paired replicates per condition. The failure-boundary section (D8) adds
+the burst-size runs in `results/d8_burst_size/`, which cover 2x and 3x bursts with the same
+settings and seeds.
 
 ## Setup
 
@@ -118,6 +120,40 @@ savings come with 6.2-24.1 % overall misses, over the 5 % budget at every delay.
   the clock changes at high delay (7.8 vs 15.4) and lower energy. Robust beat no_age on burst
   misses in 31 of 36 pairs and was never worse (5 ties).
 
+## Failure boundary over burst size (D8)
+
+The burst test was repeated at 2x and 3x the base rate with everything else unchanged (base
+rate 1.80 req/s, batch 16, SLO 5 s / 5 % budget, attempt_15's capacity table, seeds 41-43, run
+order shuffled within each seed): naive and robust at four delays plus static_high, 3 paired
+seeds per cell. Every run finished with 0 unfinished requests and 100 % clock tracking. The 4x
+row is the pooled final matrix above (9 pairs per cell). Built with
+`python src/analyze_burst_size.py`; figure `docs/img/d8_failure_map.png`.
+
+Burst-phase late requests (pooled):
+
+| Burst | Policy | 0 ms | 500 ms | 1250 ms | 2500 ms |
+|---|---|---|---|---|---|
+| 2x | naive | 0/213 | 0/213 | 0/213 | 5/213 (2.3 %) |
+| 2x | robust | 0/213 | 0/213 | 0/213 | 0/213 |
+| 3x | naive | 0/321 | 6/322 (1.9 %) | 11/322 (3.4 %) | **35/322 (10.9 %)** |
+| 3x | robust | 0/321 | 0/321 | 0/321 | 1/321 (0.3 %) |
+| 4x | naive | **177/1331 (13.3 %)** | **267/1331 (20.1 %)** | **368/1331 (27.6 %)** | **658/1331 (49.4 %)** |
+| 4x | robust | 25/1331 (1.9 %) | 9/1331 (0.7 %) | 33/1331 (2.5 %) | 75/1331 (5.6 %) |
+
+static_high (max clock, no control) had no late burst requests at 2x-4x.
+
+* **Where each policy leaves the 5 % budget.** Naive is within budget at every delay only at
+  2x; at 3x it fails once telemetry is 2.5 s old, and at 4x it fails even with fresh data.
+  Robust is within budget at every delay at 2x and 3x, and at 4x up to 1250 ms (5.6 % at
+  2500 ms). The age-aware controller moves the boundary out by about one burst size.
+* **Never worse than the baseline.** Over 60 paired runs (12 at 2x, 12 at 3x, 36 at 4x) robust
+  had fewer burst misses in 40, tied in 20 (both zero) and was never worse (sign test
+  p = 2e-12).
+* **Energy.** Against static_high robust uses 26 % (2x), 21 % (3x) and 16 % (4x) less energy
+  per token, with the same or near-same reliability up to 3x (0-0.3 % vs 0 %). Against naive
+  it uses 5.2 % less at 3x (lower in 10 of 12 pairs) and 5.9 % less at 4x (35 of 36); at 2x,
+  where neither has trouble, the two are within 1 %.
+
 ## What we can now conclude (n = 9 replicates, 3 attempts)
 
 1. **Stale telemetry breaks the naive controller on bursts, and the damage grows with delay.**
@@ -133,6 +169,10 @@ savings come with 6.2-24.1 % overall misses, over the 5 % budget at every delay.
    18-28 % on smooth load.
 6. **Near capacity robust degrades as well.** At base rate 1.80 the hardest seed pushes robust
    to 8-26 % burst misses at 1250-2500 ms. It is still far better than naive there (65-95 %).
+7. **The safe zone is larger at every burst size (D8).** Across 2x-4x bursts robust was never
+   worse than naive in 60 paired runs, stays within the 5 % budget at every delay up to 3x
+   (naive: only up to 2x), and matches the max clock's reliability up to 3x with 21-26 % less
+   energy.
 
 ## What attempt_15 changed
 
@@ -166,6 +206,4 @@ give the same simulator output.
 
 ## Still open
 
-* The failure map still uses one burst size (x4), so D6 remains partial without a burst-size
-  axis.
 * Seed 43 at base rate 1.80 is close to capacity, and robust starts to miss there at high delay.

@@ -101,7 +101,7 @@ function renderIntro() {
     `<div><span class="big">${n(DL.proposal)} / ${DL.proposal.length}</span> proposal deliverables done, the rest partial</div>` +
     `<div><span class="big">${n(DL.readme)} / ${DL.readme.length}</span> README checklist items done, the rest partial</div>` +
     `<div class="muted">Done since attempt_12: three 3-seed GPU repeats (attempt_13, 14, 15; 315 runs) give run-level significance.
-      Remaining: a burst-size axis for the failure map.</div>`;
+      The failure map now covers burst size × delay (2×–4×, results/d8_burst_size).</div>`;
 }
 
 /* ───────────── Overview ───────────── */
@@ -245,7 +245,8 @@ function renderReplication() {
     ["yes", "Concluded", `<b>Both v2 mechanisms are needed (ablation).</b> robust_v1 ≈ naive (${pct(ab("robust_v1", dmax))} % at ${dmax} ms, p = ${fmtP(ab("robust_v1", dmax).p_vs_naive)}). Dropping age compensation (robust_no_age) keeps only part of the gain (${pct(ab("robust_no_age", dmax))} %) and oscillates (${ab("robust_no_age", dmax).chg} clock changes vs ${ab("robust", dmax).chg}).`],
     ["yes", "Concluded", `<b>DVFS pays off.</b> Robust saves ${svr("sharp_burst")} vs static_high on bursts, ${svr("ramp")} on ramp and ${svr("steady")} on steady.`],
     ["no", "Cost", `<b>No gain on smooth load, a small cost on ramp.</b> Steady is a wash. On ramp at ${dmax} ms robust uses ${sgn(O.ramp_dmax_dj)} % energy (higher in ${O.ramp_dmax_higher}/${rmp.k} pairs, p = ${fmtP(rmp.p_dj)}): it plans ahead for a rise naive handles anyway.`],
-    ["trend", "Limit", "<b>Near capacity robust starts to miss too.</b> On seed 43 at base 1.80 req/s (attempt_14, attempt_15) it reaches 8–26 % burst misses at 1250–2500 ms (naive 65–95 %). The failure map still uses one burst size (×4)."],
+    ["trend", "Limit", "<b>Near capacity robust starts to miss too.</b> On seed 43 at base 1.80 req/s (attempt_14, attempt_15) it reaches 8–26 % burst misses at 1250–2500 ms (naive 65–95 %)."],
+    ["yes", "Concluded", "<b>Larger safe zone at every burst size (D8).</b> Repeating the burst at 2× and 3× (results/d8_burst_size): naive stays within the 5 % budget at every delay only at 2× (10.9 % at 3× with 2.5 s-old data, 13–49 % at 4×), robust at 2× and 3× (at most 0.3 %). Over 60 paired runs (2×–4×) robust was never worse than naive, and up to 3× it matches the max clock's reliability with 21–26 % less energy."],
   ];
   $("#rep-concl").innerHTML = C.map(([k, b, t]) => `<div class="cl"><span class="badge b-${k}">${b}</span><p>${t}</p></div>`).join("");
 

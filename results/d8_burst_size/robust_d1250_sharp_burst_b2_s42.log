@@ -1,0 +1,24 @@
+2026-11-29 16:21:07  INFO      run_experiment  Run log: D:\Master_StonyBrook\Semesters\2_Fall2026\Courses\BigData_Cloud\ams560_gpu_control\results\d8_burst_size\robust_d1250_sharp_burst_b2_s42.log
+2026-11-29 16:21:07  INFO      run_experiment  Capacity floor (margin 1.25): 180 MHz=0.67 req/s, 667 MHz=3.10 req/s, 1147 MHz=4.95 req/s, 1635 MHz=6.56 req/s, 2122 MHz=8.00 req/s
+2026-11-29 16:21:07  INFO      run_experiment  Run metadata: D:\Master_StonyBrook\Semesters\2_Fall2026\Courses\BigData_Cloud\ams560_gpu_control\results\d8_burst_size\robust_d1250_sharp_burst_b2_s42_config.json
+2026-11-29 16:21:07  INFO      run_experiment  Risk thresholds: high=0.6500 low=0.3000
+2026-11-29 16:21:07  INFO      run_experiment  Starting run_id=robust_d1250_sharp_burst_b2_s42  controller=robust  delay=1250 ms  workload=sharp_burst  SLO=5.00 s  budget=5%  clocks=[180, 667, 1147, 1635, 2122]
+2026-11-29 16:21:07  INFO      gpu_clock  Locking graphics clock → 1147 MHz
+2026-11-29 16:21:07  INFO      run_experiment  Start clock locked at 1147 MHz
+2026-11-29 16:21:07  INFO      telemetry  TelemetrySampler started (poll=100 ms)
+2026-11-29 16:21:07  INFO      llm_worker  Warming up GPU (3 dummy requests) …
+2026-11-29 16:21:09  INFO      llm_worker  Warm-up complete
+2026-11-29 16:21:09  INFO      load_generator  LoadGenerator started (workload=sharp_burst, base_rate=1.80 rps)
+2026-11-29 16:21:09  INFO      llm_worker  LLMWorker started (batch_size=16)
+2026-11-29 16:21:19  INFO      run_experiment  Warm-up complete (10.0 s)
+2026-11-29 16:21:20  INFO      gpu_clock  Locking graphics clock → 667 MHz
+2026-11-29 16:22:10  INFO      gpu_clock  Locking graphics clock → 1635 MHz
+2026-11-29 16:22:15  INFO      gpu_clock  Locking graphics clock → 1147 MHz
+2026-11-29 16:22:17  INFO      gpu_clock  Locking graphics clock → 1635 MHz
+2026-11-29 16:22:22  INFO      gpu_clock  Locking graphics clock → 1147 MHz
+2026-11-29 16:22:28  INFO      gpu_clock  Locking graphics clock → 667 MHz
+2026-11-29 16:23:09  INFO      run_experiment  Draining queue …
+2026-11-29 16:23:09  INFO      load_generator  LoadGenerator stopped (228 requests created)
+2026-11-29 16:23:10  INFO      llm_worker  LLMWorker stopped (228 requests completed)
+2026-11-29 16:23:10  INFO      telemetry  TelemetrySampler stopped (1110 samples collected)
+2026-11-29 16:23:10  INFO      gpu_clock  Resetting graphics clock to driver default

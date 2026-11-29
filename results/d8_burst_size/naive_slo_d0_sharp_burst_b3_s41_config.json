@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "config": {
+    "slo_target_s": 5.0,
+    "slo_budget_ratio": 0.05,
+    "budget_window_s": 60.0,
+    "telemetry_poll_s": 0.1,
+    "delay_ms": 0.0,
+    "delay_jitter_ms": 0.0,
+    "control_interval_s": 1.0,
+    "min_dwell_intervals": 2,
+    "controller": "naive_slo",
+    "use_telemetry_age": true,
+    "use_error_budget": true,
+    "stale_downclock_ms": null,
+    "robust_age_scale_ms": 5000.0,
+    "robust_delay_aware": true,
+    "robust_high_risk_thresh": 0.65,
+    "robust_low_risk_thresh": 0.3,
+    "clock_settle_s": 0.7,
+    "capacity_margin": 1.25,
+    "capacity_file": "D:\\Master_StonyBrook\\Semesters\\2_Fall2026\\Courses\\BigData_Cloud\\ams560_gpu_control\\results\\attempt_15\\capacity.json",
+    "capacity_rps": [
+      0.6745789151931197,
+      3.103180760303949,
+      4.947433518867077,
+      6.562756357606293,
+      8.0
+    ],
+    "batch_time_s": [
+      23.718499999988126,
+      5.155999999959022,
+      3.2339999999967404,
+      2.4380000000237487,
+      2.0
+    ],
+    "workload": "sharp_burst",
+    "base_arrival_rate": 1.8,
+    "burst_multiplier": 3.0,
+    "burst_start_s": 40.0,
+    "burst_duration_s": 20.0,
+    "ramp_end_rate": null,
+    "ramp_end_multiplier": 3.0,
+    "duration_s": 120.0,
+    "warmup_s": 10.0,
+    "drain_timeout_s": 60.0,
+    "seed": 41,
+    "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "max_batch_size": 16,
+    "prompts_file": "prompts/long_context.jsonl",
+    "selected_clocks": [
+      180,
+      667,
+      1147,
+      1635,
+      2122
+    ],
+    "static_efficient_mhz": 2122,
+    "static_low_mhz": 0,
+    "sim_num_workers": 8,
+    "sim_trace_requests": 10000,
+    "run_id": "naive_slo_d0_sharp_burst_b3_s41",
+    "results_dir": "D:\\Master_StonyBrook\\Semesters\\2_Fall2026\\Courses\\BigData_Cloud\\ams560_gpu_control\\results\\d8_burst_size",
+    "oracle_table_path": null
+  },
+  "effective_controller": {
+    "class": "NaiveSLOController",
+    "name": "NaiveSLO",
+    "capacity_margin": 1.25,
+    "capacity_rps": [
+      0.6745789151931197,
+      3.103180760303949,
+      4.947433518867077,
+      6.562756357606293,
+      8.0
+    ],
+    "batch_time_s": [
+      23.718499999988126,
+      5.155999999959022,
+      3.2339999999967404,
+      2.4380000000237487,
+      2.0
+    ]
+  }
+}

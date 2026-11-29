@@ -6,5 +6,6 @@ results/*
 !results/attempt_13/
 !results/attempt_14/
 !results/attempt_15/
+!results/d8_burst_size/
 .venv/
 .pytest_cache/
