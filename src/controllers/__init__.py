@@ -12,12 +12,20 @@ from controllers.naive_slo import NaiveSLOController
 from controllers.robust_delay_budget import RobustDelayBudgetController
 
 
+def _risk_threshold_kwargs(config) -> dict:
+    return dict(
+        high_risk_thresh=getattr(config, "robust_high_risk_thresh", 0.65),
+        low_risk_thresh=getattr(config, "robust_low_risk_thresh", 0.30),
+    )
+
+
 def _robust_kwargs(config) -> dict:
     return dict(
         stale_downclock_ms=getattr(config, "stale_downclock_ms", None),
         age_scale_ms=getattr(config, "robust_age_scale_ms", 5000.0),
         delay_aware=getattr(config, "robust_delay_aware", True),
         clock_settle_s=getattr(config, "clock_settle_s", 0.7),
+        **_risk_threshold_kwargs(config),
     )
 
 
@@ -131,6 +139,7 @@ def _make_controller(name: str, clocks, config) -> BaseController:
             use_error_budget=config.use_error_budget,
             oracle_mode=True,
             oracle_table_path=config.oracle_table_path,
+            **_risk_threshold_kwargs(config),
         )
 
     raise ValueError(

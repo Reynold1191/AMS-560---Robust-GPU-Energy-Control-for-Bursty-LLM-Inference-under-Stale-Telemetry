@@ -135,7 +135,7 @@ window.TEAM = {
     { path: "src/controllers/robust_delay_budget.py", layer: "ctrl", owner: 2,
       owner_note: "Original risk-score design by Member 2 (now <code>robust_v1</code>). Member 5 added v2 (forecast and lag-aware rules) after analysing attempt_8–11.",
       one: "The proposed controller: age-aware risk, forecast and lag-aware signals.",
-      what: ["<b>Risk score</b> = 0.35·queue + 0.25·age + 0.25·burn + 0.15·arrival CV. High risk blocks down-steps and triggers up-steps.",
+      what: ["<b>Risk score</b> = 0.30·queue + 0.35·age + 0.20·burn + 0.15·arrival CV. High risk blocks down-steps and triggers up-steps.",
              "<b>Age-scaled down-step guard</b>: waits age + 0.7 s settle + one batch before stepping down again, and needs more P95 headroom when the data is old.",
              "<b>v2 forecast</b>: when the queue surges, extrapolates rate and queue over age + settle, adds backlog to demand and picks the clock that covers 1.25 × demand.",
              "<b>v2 lag-aware</b>: if there is no backlog over the blind window, ignores the stale P95/burn and steps down when the lower clock covers 1.35 × peak rate (CAPACITY_DOWN).",

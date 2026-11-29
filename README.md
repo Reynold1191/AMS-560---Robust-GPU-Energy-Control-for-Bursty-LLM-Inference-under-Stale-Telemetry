@@ -304,6 +304,50 @@ python src/run_experiment.py --controller robust --delay-ms 500 --no-age
 python src/run_experiment.py --controller robust --delay-ms 500 --no-budget
 ```
 
+### Risk-threshold calibration
+
+The single-run CLI accepts `--robust-high-risk-thresh` and
+`--robust-low-risk-thresh`. Defaults remain **0.65 / 0.30**, matching the
+recorded GPU experiments. Both values must satisfy `0 <= low < high <= 1`.
+They are forwarded to robust v2, robust v1, the age/budget ablations, and the
+oracle's fallback policy. Naive and static policies do not use them.
+
+Every new single run saves `<run_id>_config.json` beside its CSVs and log. It
+contains the full config plus the effective controller thresholds, weights,
+forecast settings and capacity table. The CSV column format stays the same,
+so existing results and analysis remain readable. The run log also prints the
+effective thresholds. The existing `run_demo.py` pipeline retains the defaults.
+
+Example paired calibration on the RTX laptop (Administrator PowerShell):
+
+```powershell
+$riskArgs = @(
+    "--controller", "robust", "--workload", "sharp_burst",
+    "--seed", "44", "--delay-ms", "1250",
+    "--model", "Qwen/Qwen2.5-0.5B-Instruct",
+    "--batch-size", "16", "--prompts-file", "prompts/long_context.jsonl",
+    "--slo-target", "5.0", "--budget-ratio", "0.05",
+    "--base-rate", "1.8", "--burst-multiplier", "4",
+    "--duration", "120", "--warmup", "10",
+    "--capacity-file", "results/attempt_15/capacity.json"
+)
+python src/run_experiment.py @riskArgs `
+    --robust-high-risk-thresh 0.65 --robust-low-risk-thresh 0.30 `
+    --results-dir results/risk_calibration/baseline
+python src/run_experiment.py @riskArgs `
+    --robust-high-risk-thresh 0.35 --robust-low-risk-thresh 0.30 `
+    --results-dir results/risk_calibration/candidate
+```
+
+Use fresh output folders for each calibration session. Repeat the pair for
+seeds **44, 45, 46** and delays **1250, 2500 ms** (12 runs), alternating which
+setting runs first. Keep the other inputs identical within every pair. The
+example uses attempt_15's measured capacity table and workload settings; use
+the same source table for both settings. Compare J/token, overall and burst
+miss rates, rolling budget burn, and clock changes before selecting a setting.
+The 0.35 / 0.30 candidate comes from exploratory simulator screening; it has
+not been validated on the GPU and does not replace the published defaults.
+
 ### 6. Timing Characterisation (Deliverable D3)
 
 ```powershell

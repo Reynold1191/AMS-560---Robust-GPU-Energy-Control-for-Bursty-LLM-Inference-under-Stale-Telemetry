@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import json
 import logging
 import os
 import random
@@ -248,6 +249,28 @@ def run_clock_sweep(cfg: ExperimentConfig, seeds: List[int], cooldown_s: float =
 # Single experiment run
 # ---------------------------------------------------------------------------
 
+def _save_run_metadata(cfg: ExperimentConfig, controller) -> str:
+    """Save configured and effective settings without changing the CSV schema."""
+    effective = {"class": type(controller).__name__, "name": controller.name}
+    for key in (
+        "high_risk_thresh", "low_risk_thresh", "w_q", "w_age", "w_burn", "w_cv",
+        "emergency_burn", "down_slack_frac", "stale_downclock_ms", "age_scale_ms",
+        "delay_aware", "clock_settle_s", "forecast", "lag_aware", "trend_span_s",
+        "down_margin", "use_telemetry_age", "use_error_budget", "oracle_mode",
+        "capacity_margin", "capacity_rps", "batch_time_s",
+    ):
+        if hasattr(controller, key):
+            effective[key] = getattr(controller, key)
+    metadata = {"schema_version": 1, "config": cfg.to_dict(),
+                "effective_controller": effective}
+    os.makedirs(cfg.results_dir, exist_ok=True)
+    path = cfg.results_path(f"{cfg.run_id}_config.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=2, ensure_ascii=False, allow_nan=False)
+        f.write("\n")
+    return path
+
+
 def _run_single(
     cfg: ExperimentConfig,
     model,
@@ -317,6 +340,10 @@ def _run_single(
     exp_start = None
 
     try:
+        logger.info("Run metadata: %s", _save_run_metadata(cfg, controller))
+        if hasattr(controller, "high_risk_thresh"):
+            logger.info("Risk thresholds: high=%.4f low=%.4f",
+                        controller.high_risk_thresh, controller.low_risk_thresh)
         logger.info(
             "Starting run_id=%s  controller=%s  delay=%.0f ms  workload=%s  "
             "SLO=%.2f s  budget=%.0f%%  clocks=%s",
@@ -537,6 +564,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="capacity.json (capacity_model.py): per-clock capacity floor for "
                         "dynamic controllers")
     p.add_argument("--capacity-margin", type=float, default=d.capacity_margin)
+    p.add_argument("--robust-high-risk-thresh", type=float,
+                   default=d.robust_high_risk_thresh,
+                   help="Robust up-step risk threshold (default: %(default)s)")
+    p.add_argument("--robust-low-risk-thresh", type=float,
+                   default=d.robust_low_risk_thresh,
+                   help="Robust down-step risk threshold (default: %(default)s); "
+                        "must satisfy 0 <= low < high <= 1")
     return p
 
 
@@ -569,12 +603,18 @@ def config_from_args(args) -> ExperimentConfig:
         base_arrival_rate=args.base_rate,
         capacity_file=args.capacity_file,
         capacity_margin=args.capacity_margin,
+        robust_high_risk_thresh=args.robust_high_risk_thresh,
+        robust_low_risk_thresh=args.robust_low_risk_thresh,
     )
 
 
 def main():
-    args = build_parser().parse_args()
-    c = config_from_args(args)
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        c = config_from_args(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     validate_timeline(c)
 
     if args.sweep_clocks:

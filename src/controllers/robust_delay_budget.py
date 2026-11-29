@@ -18,7 +18,7 @@ Risk score
   b̃   = min(error_budget_burn / 3, 1)
   cṽ  = min(arrival_cv / 2, 1)
 
-Default weights: w_q=0.35, w_age=0.25, w_burn=0.25, w_cv=0.15
+Default weights: w_q=0.30, w_age=0.35, w_burn=0.20, w_cv=0.15
 
 Policy rules (applied in priority order)
 -----------------------------------------
@@ -146,6 +146,8 @@ class RobustDelayBudgetController(BaseController):
         trend_span_s: float = 3.0,
         down_margin: float = 1.35,
     ):
+        if not 0.0 <= low_risk_thresh < high_risk_thresh <= 1.0:
+            raise ValueError("Risk thresholds must satisfy 0 <= low < high <= 1")
         super().__init__(clocks)
         self.forecast = forecast
         self.lag_aware = lag_aware

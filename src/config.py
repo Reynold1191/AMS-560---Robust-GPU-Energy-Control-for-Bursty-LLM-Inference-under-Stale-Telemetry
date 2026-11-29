@@ -88,6 +88,14 @@ class ExperimentConfig:
        clock change before stepping down again, and needs more P95 headroom
        the older its telemetry is."""
 
+    robust_high_risk_thresh: float = 0.65
+    """Risk above this value requests an up-step. Calibration override;
+       the recorded GPU experiments used 0.65."""
+
+    robust_low_risk_thresh: float = 0.30
+    """Risk below this value permits a down-step if the other safety rules
+       allow it. The recorded GPU experiments used 0.30."""
+
     clock_settle_s: float = 0.7
     """Measured graphics-clock settling time (check_gpu_timing.py)."""
 
@@ -203,6 +211,10 @@ class ExperimentConfig:
     # ------------------------------------------------------------------ #
     oracle_table_path: Optional[str] = None
     """Path to the pre-measured frequency→latency CSV used by the oracle."""
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.robust_low_risk_thresh < self.robust_high_risk_thresh <= 1.0:
+            raise ValueError("Risk thresholds must satisfy 0 <= low < high <= 1")
 
     def results_path(self, filename: str) -> str:
         """Return an absolute path inside the results directory."""
