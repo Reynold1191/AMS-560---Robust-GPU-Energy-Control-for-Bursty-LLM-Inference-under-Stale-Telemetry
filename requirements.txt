@@ -1,0 +1,16 @@
+# GPU machine: versions used for the final experiments
+# (Windows 11, RTX 5060 Laptop GPU, driver 592.15, Python 3.10).
+# Install PyTorch with CUDA 12.8 first (RTX 50-series GPUs need the cu128 wheels):
+#   pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+# then:
+#   pip install -r requirements.txt
+transformers==5.5.0
+accelerate==1.13.0
+tokenizers==0.22.2
+nvidia-ml-py==13.610.43
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+matplotlib==3.10.8
+pyarrow==23.0.1
+pytest==9.1.1

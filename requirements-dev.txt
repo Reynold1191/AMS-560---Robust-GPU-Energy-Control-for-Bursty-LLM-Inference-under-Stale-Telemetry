@@ -1,5 +1,6 @@
-# Mac controller development and oracle CSV support; no GPU dependencies.
+# GPU-free development: tests and analysis of the committed logs (Windows, macOS, Linux).
 pytest
 pandas
 numpy
+scipy
 matplotlib

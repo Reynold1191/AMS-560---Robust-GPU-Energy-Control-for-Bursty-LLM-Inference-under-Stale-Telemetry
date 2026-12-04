@@ -15,6 +15,13 @@ AMS 560 * Big Data Systems, Algorithms and Networks * Stony Brook University
 | 4 | **Yongeun** | Load generation and scale simulation |
 | 5 | **Thai Toan Tran** | GPU testbed and LLM serving, orchestration and integration, robust v2 controller |
 
+Required documentation sections:
+[Repository & Frozen Version](#repository--frozen-version) ·
+[Architecture & Execution Path](#architecture--execution-path) ·
+[Environment & Dependencies](#environment--dependencies) ·
+[Reproduction Procedure](#reproduction-procedure) ·
+[Verification & Ownership](#verification--ownership)
+
 ---
 
 ## Research Question
@@ -208,11 +215,88 @@ failure map, `python src/analyze_burst_size.py --plot-multipliers 2 3 4 --fig do
 
 ---
 
-## Project Structure
+## Repository & Frozen Version
+
+* **Repository:** <https://github.com/Reynold1191/AMS-560---Robust-GPU-Energy-Control-for-Bursty-LLM-Inference-under-Stale-Telemetry>, branch `main`.
+* **Frozen version:** the experiment code, raw logs and figures used in the final
+  report are those of commit **`2cc1666`** ("Complete D8 with a burst-size failure
+  map and move run scripts into scripts/"). Later commits change documentation and
+  setup files only: no experiment code and no result file.
+* **What the repository contains:** all source code (`src/`, `scripts/`), the 79
+  GPU-free tests (`tests/`), the prompt sets (`prompts/`), the raw logs of every
+  GPU run used in the report (`results/attempt_13`-`15` and `results/d8_burst_size`,
+  396 runs, about 116k requests and 455k telemetry samples), earlier attempts
+  (`results/attempt_1`-`12`), the conclusions (`reports/`) and the dashboard.
+* **Not in the repository:** the model weights (downloaded from Hugging Face on the
+  first run) and the Python environment.
+
+---
+
+## Architecture & Execution Path
+
+### Components of one run
+
+```mermaid
+flowchart LR
+  LG["Load generator<br/>Poisson: steady / ramp / burst"] --> Q["Request queue"]
+  Q --> W["LLM worker<br/>Qwen2.5-0.5B, batch 16"]
+  W --> GPU[("RTX 5060")]
+  W -- latencies --> SLO["SLO tracker<br/>60 s P95 and burn"]
+  Q --> OBS["Observation sampler<br/>queue, rate, P95, burn"]
+  SLO --> OBS
+  GPU --> NVML["NVML sampler<br/>power, clock, util"]
+  OBS --> DB1["Delay buffer: aged by d"]
+  NVML --> DB2["Delay buffer: aged by d"]
+  DB1 --> C["Controller, 1 s loop<br/>policy + capacity floor + dwell"]
+  DB2 --> C
+  C -- "nvidia-smi -lgc" --> GPU
+  C -.-> LOG["CSV logs"]
+```
+
+Five threads share one process. Every value the controller reads passes through a
+delay buffer, so it acts on the state as it was `d` seconds ago. Its decision
+reaches the GPU through `nvidia-smi` and takes about 0.7 s to settle.
+
+### Execution path of one run
+
+`python src/run_experiment.py --controller robust --delay-ms 2500 --workload sharp_burst --seed 41`
+
+1. `main()` -> `config_from_args()` builds an `ExperimentConfig` (`src/config.py`);
+   `get_controller()` (`src/controllers/__init__.py`) builds the policy with the
+   clock list and the capacity table (`src/capacity_model.py`).
+2. `_run_single()` loads the model (`src/llm_worker.py`), creates the two delay
+   buffers (`src/delay_buffer.py`) and starts the NVML sampler (`src/telemetry.py`,
+   every 0.1 s), the observation sampler (`src/observation.py`), the LLM worker and
+   the load generator (`src/load_generator.py`). The clock is locked to the start clock.
+3. After a 10 s warm-up the main thread runs the 1 s control loop:
+   `delayed_state(gpu_buf, obs_buf, d)` -> `controller.decide()` (`src/controllers/base.py`:
+   policy, then capacity floor and dwell) -> `_lock_clock()` (`src/gpu_clock.py`,
+   `nvidia-smi -lgc`) if the clock changed -> one row in the control log.
+4. After 110 s the generator stops and the queue drains for up to 60 s. Requests
+   still unfinished count as SLO misses.
+5. The `finally` block stops every thread and resets the clock (`nvidia-smi -rgc`).
+   `metrics.run_summary()` integrates power over the measurement window and writes
+   `{run_id}_telemetry.csv`, `_requests.csv`, `_control.csv`, `_config.json` and a row
+   of `run_summary.csv`.
+
+### Execution path of a full session
+
+`python src/run_demo.py --primary-only` runs, in order: GPU timing check (phase 1)
+-> clock-sensitivity benchmark that picks model, batch and base rate (1b) -> top-clock
+capacity probe in the real serving stack (1c) -> fixed-clock sweep over every verified
+clock (2) -> SLO calibration (3) -> oracle table (4) -> controller matrix, run order
+shuffled per seed (5) -> trace-driven simulation and figures (6). Each phase calls
+`src/run_experiment.py` or an analysis script as a subprocess and writes into
+`results/attempt_N/`. The decision logic of each controller is described under
+[Controllers](#controllers).
+
+### Repository layout
 
 ```
 ams560_gpu_control/
 |-- README.md
+|-- requirements.txt         # Pinned dependencies for the GPU machine
+|-- requirements-dev.txt     # GPU-free development (tests, analysis)
 |-- scripts/                   # Entry points (run from the repository root)
 |   |-- setup.ps1              # One-time environment setup
 |   |-- run_all.ps1            # Wrapper around src/run_demo.py (full matrix)
@@ -269,32 +353,157 @@ ams560_gpu_control/
 
 ---
 
-## Hardware Requirements
+## Environment & Dependencies
 
-| Requirement | Status |
-|-------------|--------|
-| NVIDIA GPU with DVFS support | [OK] RTX 5060 Laptop GPU confirmed |
-| nvidia-smi clock lock (-lgc) | [OK] Tested and passing |
-| CUDA-enabled PyTorch | Required |
-| Administrator terminal (Windows) | Required for clock control |
+| Component | Tested version |
+|---|---|
+| OS | Windows 11, **Administrator PowerShell** (needed to lock GPU clocks) |
+| GPU | NVIDIA GeForce RTX 5060 Laptop GPU, driver 592.15 (any NVIDIA GPU that accepts `nvidia-smi -lgc` should work) |
+| Python | 3.10.20 (Anaconda environment) |
+| PyTorch | 2.11.0 + CUDA 12.8 (`torch 2.11.0+cu128`, `torchvision 0.26.0+cu128`); RTX 50-series GPUs need the CUDA 12.8 wheels |
+| LLM stack | transformers 5.5.0, accelerate 1.13.0, tokenizers 0.22.2 |
+| Telemetry | nvidia-ml-py 13.610.43 (NVML) |
+| Analysis | numpy 2.2.6, pandas 2.3.3, scipy 1.15.3, matplotlib 3.10.8, pyarrow 23.0.1 |
+| Tests | pytest 9.1.1 |
+| Model | `Qwen/Qwen2.5-0.5B-Instruct`, float16, downloaded from Hugging Face on the first run |
+| Optional | Node 22+ and Edge or Chrome, only to regenerate the explainer GIFs |
 
----
+Dependency files:
 
-## Quick Start
+* `requirements.txt`: pinned versions for the GPU machine (install PyTorch first, see below).
+* `requirements-dev.txt`: GPU-free development (tests and analysis from the committed logs);
+  works on Windows, macOS and Linux.
 
-### 1. Environment Setup
-
-Run from an **Administrator PowerShell**:
+Install everything with the setup script from an **Administrator PowerShell**:
 
 ```powershell
 .\scripts\setup.ps1
 ```
 
-Checks the GPU, installs Python dependencies, verifies clock locking,
-and runs the GPU-free tests (also available on their own as
-`python scripts/run_tests.py`).
+It checks the driver, installs PyTorch with CUDA 12.8 and `requirements.txt`,
+verifies that CUDA works and that clocks can be locked, and runs the GPU-free tests.
+The manual equivalent:
 
-### 2. End-to-end hardware run (Administrator PowerShell)
+```powershell
+pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt
+```
+
+Hardware checks: the GPU must support clock locking (`nvidia-smi -lgc`), and clock
+control needs an Administrator terminal. Before a GPU run: plug in AC power, set the
+Windows power mode to Best performance and close heavy apps. Decode is CPU-bound, so
+the CPU state changes batch time by up to ~35 %.
+
+---
+
+## Reproduction Procedure
+
+All commands run from the repository root.
+
+**Step 1. Get the code.**
+
+```powershell
+git clone https://github.com/Reynold1191/AMS-560---Robust-GPU-Energy-Control-for-Bursty-LLM-Inference-under-Stale-Telemetry.git
+cd AMS-560---Robust-GPU-Energy-Control-for-Bursty-LLM-Inference-under-Stale-Telemetry
+```
+
+**Step 2. Set up** (Administrator PowerShell, see [Environment & Dependencies](#environment--dependencies)):
+`.\scripts\setup.ps1`.
+
+**Step 3. Run the tests without a GPU** (about 1 min):
+
+```powershell
+python scripts/run_tests.py
+```
+
+Expected: `79 passed`, then the midterm stale-delay sweep figure in `results/stale_delay_sweep/`.
+
+**Step 4. Regenerate every reported number from the committed logs** (no GPU, about 1 min):
+
+```powershell
+python docs/make_readme_figures.py                    # README figures 1-3 and savings vs max clock
+python src/analyze_burst_size.py --plot-multipliers 2 3 4 --fig docs/img/d8_failure_map.png   # D8 map and boundary table
+python dashboard/build_replication.py                 # paired statistics over the 315 runs
+```
+
+`build_replication.py` prints `sharp_burst energy lower in 35/36 pairs` and writes the
+statistics shown on the dashboard's 3-seed replication page.
+`analyze_burst_size.py` prints the boundary table of the README (naive safe up to 2x,
+robust up to 3x at every delay) and the energy change vs naive per burst size. It
+averages over delay cells, so at 3x it prints -5.3 %; the -5.2 % in the README is the
+mean over the 12 seed pairs.
+
+**Step 5. Re-run the experiments on the GPU** (Administrator PowerShell):
+
+```powershell
+python src/run_demo.py --quick                          # smoke test, 1 seed, burst only (~1 h)
+python src/run_demo.py --repeat-3seed 3 --skip-gpu-check   # the 315-run matrix: 3 sessions x 105 runs (~4.5 h each)
+.\scripts\run_d8_burst.ps1                              # D8 burst-size runs, 81 runs (~3 h)
+python src/scale_simulator.py --results-dir results/attempt_12 --slo-target 5.0 --base-rate 1.8 --n-workers 1 8 --seeds 20
+```
+
+Each session writes a new `results/attempt_N/`. Then rerun Step 4 with
+`--attempts attempt_N attempt_N+1 attempt_N+2` for `make_readme_figures.py` and
+`build_replication.py` to analyse the new sessions.
+
+| Result in the report / README | Command | Output |
+|---|---|---|
+| Timing (NVML refresh, clock settling) | `python src/measure_timing.py` | `results/timing_characterisation.json` |
+| Clock sweep table | phase 2 of `run_demo.py` | `results/attempt_N/sweep_summary.csv` |
+| Burst misses, energy pairs, ablation, savings vs max clock | Step 5 matrix, then `docs/make_readme_figures.py` | `docs/img/*.png` |
+| Paired tests (sign test, Wilcoxon, Fisher) | `dashboard/build_replication.py` | `dashboard/data/replication.js` |
+| D8 failure map and boundary table | `scripts/run_d8_burst.ps1`, then `src/analyze_burst_size.py` | `results/d8_burst_size/d8_failure_map.csv`, `docs/img/d8_failure_map.png` |
+| Scale-out simulation (D10) | `src/scale_simulator.py` | `sim_runs.csv`, `sim_summary.csv` |
+
+---
+
+## Verification & Ownership
+
+### How the results are verified
+
+* **Tests.** `python scripts/run_tests.py` runs 79 GPU-free pytest tests. Among
+  others they check that queue, P95 and burn are delayed and not only power; that the
+  capacity floor blocks infeasible clocks; that the visibility wait scales with age;
+  that the forecast steps up on a stale surge before the floor does; that a stale P95
+  after a burst does not pin the top clock; that `robust_v1` is the old controller;
+  the risk-threshold validation; the matrix plan; and that the simulator reproduces
+  the delay effect.
+* **Self-checks in every GPU run.** Clock tracking (requested vs observed clock,
+  >= 99.5 % in every final run), unfinished requests (0 in all 315 matrix runs), and a
+  `_config.json` with the effective thresholds, weights and capacity table next to
+  each run's CSVs. `paired_summary.csv` flags any seed that is missing a pair.
+* **Paired design.** Naive and robust always get the same seed, so they face the same
+  arrival times; run order is shuffled within each seed. Claims rest on run-level
+  paired tests (sign test, Wilcoxon), not on request counts.
+* **Replication.** Three separate sessions (attempt_13-15) reproduce the same
+  direction in every sharp_burst condition; per-replicate numbers are in
+  `reports/CONCLUSIONS_attempt_13_15.md`.
+* **Independent check.** The trace-driven simulator (`src/serving_sim.py`) agrees in
+  direction with the GPU.
+* **Re-derivation.** Step 4 of the [Reproduction Procedure](#reproduction-procedure)
+  recomputes every headline number from the committed logs in about a minute.
+
+### Ownership
+
+| Member | Owns | Main files |
+|---|---|---|
+| Nirzaree Devasthale | Configuration, request queue, delay buffer, SLO error-budget tracker, static controllers, controller factory | `src/config.py`, `src/request_queue.py`, `src/delay_buffer.py`, `src/slo_budget.py`, `src/controllers/static.py`, `src/controllers/__init__.py` |
+| Priyanshi Jain | Controller interface, naive baseline, first robust controller (risk score, now `robust_v1`) | `src/controllers/base.py`, `src/controllers/naive_slo.py`, `src/controllers/robust_delay_budget.py` (v1) |
+| Quynh Tran | Metrics collector, energy integration, analysis plots, oracle table | `src/metrics.py`, `src/analyze_results.py`, `src/oracle_builder.py` |
+| Yongeun | Load generator, first scale-out simulator | `src/load_generator.py`, `src/scale_simulator.py` |
+| Thai Toan Tran | GPU testbed, LLM worker, experiment runner, pipeline, timing and calibration, capacity floor, robust v2, serving simulator, D8, dashboard | `src/gpu_clock.py`, `src/telemetry.py`, `src/llm_worker.py`, `src/observation.py`, `src/run_experiment.py`, `src/run_demo.py`, `src/capacity_model.py`, `src/serving_sim.py`, `src/analyze_burst_size.py`, `scripts/`, `dashboard/` |
+
+Shared files: `src/controllers/robust_delay_budget.py` (v1 by Priyanshi Jain, v2
+forecast and lag-aware rules by Thai Toan Tran); `src/load_generator.py`,
+`src/metrics.py`, `src/analyze_results.py` and `src/scale_simulator.py` were later
+aligned with the runner by Thai Toan Tran. The per-file history is on the dashboard's
+*Team & code* page and in `git log`.
+
+---
+
+## Command Reference
+
+### End-to-end hardware run (Administrator PowerShell)
 
 ```powershell
 python src/run_demo.py --quick      # 1 seed, sharp_burst only (~1 h) -- run this first
@@ -319,7 +528,7 @@ budget burn, arrival stats) is delayed by `--delay-ms`; see `src/observation.py`
 Delay levels `[0, 500, 1250, 2500]` ms come from the measured NVML refresh
 (~500 ms) and clock/power settling (~1.25 s) in `results/gpu_check/`.
 
-### 5. Individual Runs
+### Individual Runs
 
 ```powershell
 # Robust controller, 500 ms delay, sharp burst
@@ -405,13 +614,13 @@ and counts burst-phase late requests the same way as the headline numbers
 (9.0 req/s) is above what the top clock can serve (about 8 req/s), so that
 level is kept in the CSV as a stress reference; the README figure draws 2x-4x.
 
-### 6. Timing Characterisation (Deliverable D3)
+### Timing Characterisation (Deliverable D3)
 
 ```powershell
 python src/measure_timing.py
 ```
 
-### 7. Scale-Out Simulation (Deliverable D10)
+### Scale-Out Simulation (Deliverable D10)
 
 ```powershell
 python src/scale_simulator.py --results-dir results/attempt_12 --slo-target 5.0 --base-rate 1.8 --n-workers 1 8 --seeds 20
@@ -421,13 +630,13 @@ Trace-driven (`src/serving_sim.py`): measured batch times and per-clock power,
 every controller input delayed, 20 paired seeds. Writes `sim_runs.csv` and
 `sim_summary.csv` (with robust - naive paired differences).
 
-### 8. Analysis and Figures
+### Analysis and Figures
 
 ```powershell
 python src/analyze_results.py --results-dir results/attempt_12 --slo-target 5.0
 ```
 
-### 9. Results Dashboard
+### Results Dashboard
 
 Double-click `dashboard/index.html` (works offline, no server needed), or:
 
